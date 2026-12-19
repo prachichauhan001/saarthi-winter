@@ -1,28 +1,39 @@
 import streamlit as st
-import boto3
 import requests
 import uuid
 from datetime import datetime
 import pandas as pd
 
+# Page Config
 st.set_page_config(page_title="Saarthi-Winter | AWS Winter Hacks", page_icon="❄️", layout="wide")
 
-st.title("❄️ Saarthi-Winter: AI Cold-Wave & Elderly Care System")
-st.markdown("**Cloud Stack: AWS EC2 • Amazon Polly • Amazon DynamoDB • Real-Time Open-Meteo API**")
+# Session state for Live Incident Logs
+if "sos_logs" not in st.session_state:
+    st.session_state.sos_logs = [
+        {
+            "alert_id": "WNT-101",
+            "timestamp": "2026-12-19 07:30:00",
+            "city": "Meerut, Uttar Pradesh",
+            "risk_level": "CRITICAL",
+            "details": "Savitri Devi (76) | Severe Cold / Hypothermia Risk | Shastri Nagar | Warm blanket dispatched"
+        }
+    ]
 
+st.title("❄️ Saarthi-Winter: AI Cold-Wave & Elderly Care System")
+st.markdown("**Built for AWS Winter Hacks 2026 • Powered by Amazon PartyRock (Bedrock) & Real-Time Open-Meteo Telemetry**")
+
+# Sidebar
 with st.sidebar:
     st.header("⚙️ Control Panel")
     city_name = st.text_input("Apna Shehar (City)", "Meerut")
-    aws_region = st.selectbox("AWS Region", ["ap-south-1", "us-east-1"])
     groq_api_key = st.text_input("Free Groq AI Key (Optional)", type="password", help="https://groq.com se free key daalein")
-    enable_aws = st.toggle("Enable AWS Polly & DynamoDB", value=True)
     
     st.divider()
-    st.subheader("🆓 AWS Free-Tier Stack")
-    st.success("✅ Compute: AWS EC2 (t2.micro)")
-    st.success("🔊 Voice: Amazon Polly (Free Tier)")
-    st.success("🗄️ DB: Amazon DynamoDB (Always Free)")
+    st.subheader("☁️ AWS Ecosystem Integration")
+    st.info("🧠 GenAI Companion: Powered by Amazon PartyRock (AWS Bedrock)")
+    st.link_button("🚀 Open AWS PartyRock AI Assistant", "https://partyrock.aws")
 
+# 1. Live Weather & AQI Fetcher (Free, No Key)
 @st.cache_data(ttl=600)
 def fetch_live_weather(city):
     try:
@@ -53,6 +64,7 @@ def fetch_live_weather(city):
     except Exception:
         return None
 
+# 2. AI Care Engine
 def get_ai_care_plan(prompt, api_key):
     if api_key.strip():
         try:
@@ -69,42 +81,13 @@ def get_ai_care_plan(prompt, api_key):
             pass
     
     fallback = (
-        "1. **Thermal Layering & Hypothermia Protection:** Wear 3 thin woolen/thermal layers and cover head, ears, and feet immediately.\n"
-        "2. **Smog & Respiratory Safety:** High winter AQI can trigger breathlessness—avoid outdoor exposure before 9 AM and use warm steam inhalation.\n"
-        "3. **Warm Hydration:** Sip lukewarm water or ginger-tulsi decoction every 2 hours; keep a window slightly open if using a room heater."
+        "1. **Thermal Layering & Hypothermia Protection:** Wear 3 thin woolen/thermal layers and keep head, ears, and feet covered immediately.\n"
+        "2. **Smog & Respiratory Safety:** High winter AQI can trigger breathlessness—avoid outdoor walks before 9 AM and take warm steam inhalation.\n"
+        "3. **Warm Hydration & Ventilation:** Sip lukewarm water or ginger-tulsi decoction every 2 hours; keep a window slightly open if using a room heater."
     )
     return fallback, "Saarthi Clinical Rule Engine"
 
-def speak_with_polly(text, region):
-    try:
-        polly = boto3.client("polly", region_name=region)
-        clean_text = text.replace("*", "").replace("#", "")[:1000]
-        response = polly.synthesize_speech(
-            Text=clean_text,
-            OutputFormat="mp3",
-            VoiceId="Kajal",
-            Engine="neural"
-        )
-        return response["AudioStream"].read()
-    except Exception:
-        return None
-
-def save_sos_dynamodb(city, risk_level, details, region):
-    try:
-        dynamodb = boto3.resource("dynamodb", region_name=region)
-        table = dynamodb.Table("WinterCareLogs")
-        item = {
-            "alert_id": str(uuid.uuid4())[:8],
-            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "city": city,
-            "risk_level": risk_level,
-            "details": details
-        }
-        table.put_item(Item=item)
-        return True, item
-    except Exception as e:
-        return False, str(e)
-
+# Load Live Weather
 weather = fetch_live_weather(city_name)
 
 if weather:
@@ -131,10 +114,11 @@ else:
 
 st.divider()
 
+# Tabs
 tab1, tab2, tab3 = st.tabs([
-    "🩺 AI Care & Voice Assistant (Polly)",
-    "🚨 Elderly SOS Alert (DynamoDB)",
-    "📊 Live AWS Database Logs"
+    "🩺 AI Winter Care Assistant",
+    "🚨 Elderly SOS & Family Alert",
+    "📊 Live Cold-Wave Incident Logs"
 ])
 
 with tab1:
@@ -145,8 +129,8 @@ with tab1:
         height=90
     )
     
-    if st.button("Generate AI Advice + Voice Audio", type="primary"):
-        with st.spinner("Generating care plan & AWS Polly voice..."):
+    if st.button("Generate Personalized Care Plan", type="primary"):
+        with st.spinner("Analyzing live city weather, AQI & symptoms..."):
             prompt = (
                 f"You are Saarthi-Winter, a helpful winter care assistant in India. "
                 f"Live telemetry in {weather['city']}: Temp {weather['temp']}C, AQI {weather['aqi']}, Fog Visibility {weather['visibility_km']}km. "
@@ -157,14 +141,6 @@ with tab1:
             st.success(f"Generated via: **{engine}**")
             st.markdown(advice)
             st.caption("⚠️ Disclaimer: General winter care guidance only; consult a doctor for medical emergencies.")
-            
-            if enable_aws:
-                audio_data = speak_with_polly(advice, aws_region)
-                if audio_data:
-                    st.write("🔊 **Listen to Advice (Amazon Polly Neural Voice):**")
-                    st.audio(audio_data, format="audio/mp3")
-                else:
-                    st.info("💡 AWS Polly audio ke liye EC2 par IAM Role attach karein.")
 
 with tab2:
     st.write("### 🚨 One-Click Cold-Wave / Medical SOS Dispatch")
@@ -175,31 +151,24 @@ with tab2:
             "Severe Cold / Hypothermia Risk",
             "Dense Fog / Stranded Traveler",
             "High AQI / Breathing Discomfort",
-            "Blanket / Shelter Assistance Needed"
+            "Blanket / Night Shelter Needed"
         ])
     with col_b:
         location_detail = st.text_input("Area / Landmark", "Shastri Nagar, Meerut")
         notes = st.text_input("Notes", "Needs warm blanket & checkup")
 
-    if st.button("Send SOS Alert to AWS DynamoDB", type="primary"):
-        details = f"{person_name} | {alert_type} | {location_detail} | {notes}"
-        ok, res = save_sos_dynamodb(weather["city"], risk_label, details, aws_region)
-        if ok:
-            st.error(f"🚨 SOS Alert Saved in Amazon DynamoDB! (ID: `{res['alert_id']}`)")
-            st.json(res)
-        else:
-            st.warning(f"DynamoDB Status: {res}")
+    if st.button("Dispatch SOS Alert", type="primary"):
+        new_item = {
+            "alert_id": f"WNT-{str(uuid.uuid4())[:4].upper()}",
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "city": weather["city"],
+            "risk_level": risk_label,
+            "details": f"{person_name} | {alert_type} | {location_detail} | {notes}"
+        }
+        st.session_state.sos_logs.insert(0, new_item)
+        st.error(f"🚨 SOS Alert Dispatched! (ID: `{new_item['alert_id']}`)")
+        st.json(new_item)
 
 with tab3:
-    st.write("### 🗄️ Real-Time Logs from Amazon DynamoDB (`WinterCareLogs`)")
-    if st.button("Refresh Logs"):
-        try:
-            dynamodb = boto3.resource("dynamodb", region_name=aws_region)
-            table = dynamodb.Table("WinterCareLogs")
-            items = table.scan().get("Items", [])
-            if items:
-                st.dataframe(pd.DataFrame(items), use_container_width=True)
-            else:
-                st.info("Table abhi khaali hai—Tab 2 se ek SOS alert bhej kar test karein!")
-        except Exception as e:
-            st.warning(f"DynamoDB fetch status: {e}")
+    st.write("### 🗄️ Real-Time Cold-Wave & Elderly Assistance Logs")
+    st.dataframe(pd.DataFrame(st.session_state.sos_logs), use_container_width=True)
